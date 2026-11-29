@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pipe-engine"
+description = "Local image processing engine"
+requires-python = ">=3.11,<3.13"
+dynamic = ["version"]
+dependencies = ["numpy", "opencv-python-headless", "Pillow", "pyvips", "pyvips-binary; platform_system == 'Windows'", "psutil"]
+
+[project.optional-dependencies]
+onnx = ["onnxruntime"]
+nvidia = ["nvidia-ml-py"]
+
+[project.scripts]
+pipe = "pipe_engine.cli.parser:main"
+
+[tool.setuptools]
+py-modules = ["pipe_main"]
+
+[tool.setuptools.dynamic]
+version = {attr = "pipe_engine.__version__"}
+
+[tool.setuptools.packages.find]
+include = ["pipe_engine", "pipe_engine.*"]

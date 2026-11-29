@@ -1,0 +1,14 @@
+{
+  "schemaVersion": "1.0",
+  "id": "local-flux2-klein",
+  "backend": "stable-diffusion.cpp",
+  "format": "gguf",
+  "architecture": "flux2-klein",
+  "files": {
+    "diffusionModel": "../gguf/flux-2-klein-4b-Q4_0.gguf",
+    "textEncoder": "../encoders/Qwen3-4B-Q4_K_M.gguf",
+    "vae": "../gguf/flux2-vae.safetensors",
+    "executable": "../../engine/backends/stable-diffusion.cpp/master-1127-79dc7ca-vulkan/sd-cli.exe"
+  },
+  "defaults": { "steps": 4, "guidanceScale": 1.0, "sampler": "euler" }
+}

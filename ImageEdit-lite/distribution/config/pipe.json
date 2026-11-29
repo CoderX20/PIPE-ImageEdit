@@ -1,0 +1,8 @@
+{
+  "engine": { "offline": true },
+  "image": { "tileSize": 512, "memoryCacheMB": 256, "preserveMetadata": true },
+  "history": { "maxSteps": 15 },
+  "workspace": { "maxCacheSizeMB": 20480, "recoverUnsaved": true },
+  "inference": { "idleTimeoutSeconds": 600 },
+  "lifecycle": { "shutdownGraceMs": 10000, "heartbeatTimeoutMs": 15000 }
+}

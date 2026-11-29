@@ -1,0 +1,8 @@
+.dotnet-cli/
+.nuget/
+.vs/
+**/bin/
+**/obj/
+**/TestResults/
+artifacts/
+*.user

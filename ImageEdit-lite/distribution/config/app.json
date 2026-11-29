@@ -1,0 +1,5 @@
+{
+  "Telemetry": "off",
+  "IntervalMs": 1000,
+  "DefaultModel": null
+}

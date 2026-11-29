@@ -1,0 +1,12 @@
+/.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+/dist/
+/cache/
+/build/*
+!/build/README.md
+!/build/PIPE.spec
+!/build/build-windows.ps1
+!/build/PIPE-GUI.cs
