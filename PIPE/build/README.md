@@ -6,10 +6,10 @@
 .\build\build-windows.ps1
 ```
 
-发布 PIPE V0.3.1 时使用版本化目录。
+发布 PIPE V0.3.2 时使用版本化目录。
 
 ```powershell
-.\build\build-windows.ps1 -DistPath .\dist\0.3.1
+.\build\build-windows.ps1 -DistPath .\dist\0.3.2
 ```
 
 默认输出 `dist/PIPE/`，可用 `-DistPath` 与 `-WorkPath` 指定目录。请保留整个发行目录的结构。`PIPE.exe` 提供独立 CLI 与常驻服务，`PIPE-GUI.exe` 提供 Windows Forms 参考界面，`_internal/` 包含 Python 运行时、libvips 和依赖。ONNX Runtime 和 NVIDIA 监控支持由构建环境的依赖决定。默认模型 `flux2-klein-4b` 的三个权重文件位于发行目录的 `models/`，Vulkan 推理组件位于 `backends/`。首次运行时会创建同级 `cache/`。
@@ -32,7 +32,7 @@ $gui.ExitCode
 
 GUI 冒烟在隐藏窗口中验证托管启动、JSONL 握手和正常关闭。退出码 0 表示通过。手动验收可打开样本、锐化、撤销并另存。
 
-发行包 `PIPE-V0.3.1-win-x64.zip` 存放在工作区根目录的 `releases/`，压缩包顶层目录为 `PIPE/`。
+发行包 `PIPE-V0.3.2-win-x64.zip` 存放在工作区根目录的 `releases/`，压缩包顶层目录为 `PIPE/`。
 
 额外的进程生命周期和大图基准在项目源代码中运行。设置 `PIPE_TEST_GGUF=1` 会启用真实 FLUX 小图测试。
 

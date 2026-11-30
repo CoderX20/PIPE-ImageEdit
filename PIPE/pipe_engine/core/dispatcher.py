@@ -20,7 +20,8 @@ from pipe_engine.telemetry.metrics import Sampler
 
 SIMPLE = ("engine.info", "engine.capabilities", "engine.health", "image.info", "edit.list",
           "edit.describe", "backend.list", "backend.info", "backend.validate", "model.list",
-          "model.info", "model.validate", "model.inspect_file", "model.add", "model.remove", "ai.list", "ai.describe",
+          "model.info", "model.config", "model.validate", "model.inspect_file", "model.add", "model.update",
+          "model.remove", "ai.list", "ai.describe",
           "hardware.info", "cache.info", "cache.clean")
 LONG = ("image.open", "image.convert", "image.preview", "image.tile", "image.save", "image.save_as",
         "edit.run", "ai.run")

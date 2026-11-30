@@ -1,6 +1,6 @@
 # PIPE 集成说明
 
-PIPE V0.3.1 的 `ai.run` 支持无符号 8 位和 16 位灰度图。提交 RGB/RGBA 结果时，`invalidatedRegion.type` 返回 `full`。抠图保留灰度，只合成透明通道。
+PIPE V0.3.2 的 `ai.run` 支持无符号 8 位和 16 位灰度图。提交 RGB/RGBA 结果时，`invalidatedRegion.type` 返回 `full`。抠图保留灰度，只合成透明通道。
 
 `preserveOriginalStyle`、`composition.alignment` 和 `composition.enableFeather` 分别控制保真提示词、ECC 和羽化。默认注入保真提示词、开启 ECC，并按后端原有半径羽化。局部编辑只写入原选区。CLI 可用 `--no-preserve-original-style` 和 `--no-enable-feather`。
 

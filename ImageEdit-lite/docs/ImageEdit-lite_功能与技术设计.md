@@ -1,8 +1,8 @@
 # ImageEdit-lite — 功能与技术设计
 
-> 版本：V1.1.1 · 2026-11-28 · 开发规范草案  
+> 版本：V1.1.2 · 2026-11-30 · 实现版
 
-V1.1.1 配套 PIPE V0.3.1。AI 编辑面板独立控制保真提示词、ECC 和羽化，默认均勾选。模型管理支持本地清单导入、选择配套组件及配置兼容 LoRA。默认随包模型为 FLUX.2 Klein 4B。
+V1.1.2 配套 PIPE V0.3.1。AI 编辑面板独立控制保真提示词、ECC 和羽化，默认均勾选。模型管理使用只读表格显示注册模型和静态检查状态，支持逐个添加、编辑、注销及配置兼容 LoRA。默认随包模型为 FLUX.2 Klein 4B。
 > 平台：Windows x64；C# / WPF / .NET 10 LTS  
 > 基线：《小型图像处理软件_功能设计.md》V1.1、《PIPE_技术设计.md》V1.1，以及后续便携式发行约定。
 
@@ -171,7 +171,7 @@ flowchart TD
 
 ### 5.6 模型与软件设置
 
-- 模型：backend.list、model.list/info/add/validate/load/unload；选择后端、模型、文本编码器/VAE 等必要组件、设备、默认模型；注销配置不删除权重。静态检查与实际加载测试分别展示。
+- 模型：使用 model.list 查询名称、规模、路径与静态状态。添加、编辑、删除通过单模型配置表单或确认框立即保存。管理表格的选中行独立于正在使用的 AI 模型。注销仅移除注册配置。
 - 性能：CPU 线程 auto、GUI 瓦片缓存建议 128 MiB、PIPE 内存缓存建议 256 MiB、GUI 历史可设置为 0–15 步。
 - 模型空闲自动卸载建议 600 秒，手动卸载始终可见；不在运行任务时直接切换模型。
 - 监控：off/task/always；间隔 500–10000 ms，默认 1000 ms；面板隐藏与停采集是不同动作。
@@ -247,7 +247,7 @@ PIPE.exe serve --transport stdio --config "D:/ImageEdit-lite/config/pipe.json" -
 | 预览与瓦片 | image.preview / image.tile |
 | 传统工具 | edit.list / edit.describe / edit.run |
 | AI 工具 | ai.list / ai.describe / ai.run |
-| 模型管理 | backend.list / model.list / info / add / remove / validate / load / unload |
+| 模型管理 | model.list（check）、model.inspect_file（configure）、model.config、model.add、model.update、model.remove、ai.list |
 | 历史 | image.retain 选择检查点和保留集，历史由 GUI 管理 |
 | 任务 | task.status / cancel / terminate；task.started / phase / progress / log / completed / failed / cancelled |
 | 进程与恢复 | engine.processes / session.list / session.recover / engine.shutdown |
@@ -424,7 +424,7 @@ public sealed class AppPaths
 }
 ```
 
-用户主动选择的外部源图、输出图或模型可存绝对路径，标识为外部资源，禁止清理器触碰。默认模型清单相对路径的基准应与 PIPE 实际实现协调；若 PIPE 只接受绝对路径，启动时生成位于 data/ 内的有效清单，不把机器绝对路径写回便携配置。迁移软件目录前关闭所有进程；活动会话不支持跨目录移动。若配置中外部模型失效，提示重新选择。
+用户主动选择的外部源图、输出图或模型可存绝对路径，标识为外部资源，禁止清理器触碰。GUI 生成的内部清单位于 models/.registered。应用目录内的组件以清单目录为相对基准，外部组件保存绝对路径。PIPE 的 SQLite 注册表保存相对于工作区的清单路径。升级和迁移时一并保留 config、models 和 data/sessions 中的模型注册表。迁移软件目录前关闭所有进程；活动会话不支持跨目录移动。若配置中外部模型失效，提示重新选择。
 
 ### 10.3 第三方缓存与环境变量
 
@@ -470,7 +470,7 @@ dotnet publish src/ImageEditLite.App/ImageEditLite.App.csproj -c Release -r win-
 
 使用发布脚本复制 PIPE 完整目录、配置模板、依赖许可证与可选模型，执行烟雾测试后打包 ZIP；不在用户首次运行时安装 Python/.NET 或自动下载模型。目标机仍需要兼容的 Windows 与 GPU 驱动；检查 VC++/原生 DLL 等可再发行依赖，按许可随包 app-local 发行或明确前置条件。不能承诺所有硬件无驱动也能运行 AI。
 
-建议 Basic（传统功能）、AI Ready（带推理后端，用户导入模型）、Full（带已获再发行许可的模型及运行时）为同代码不同包；默认模型预设不等于捆绑权重。Full 模型体积很大，应支持离线组件增量包。升级时关闭软件，替换程序和引擎运行文件，保留 config/models，必要时迁移配置；不保留无用旧依赖。卸载：退出确认进程树结束后删除整个应用目录；事先提示未保存恢复、配置和目录内用户主动保存的图像也会删除。外部源图、外部输出及外部模型不删除。
+建议 Basic（传统功能）、AI Ready（带推理后端，用户添加本地模型）、Full（带已获再发行许可的模型及运行时）为同代码不同包；默认模型预设不等于捆绑权重。Full 模型体积很大，应支持离线组件增量包。升级时关闭软件，替换程序和引擎运行文件，保留 config/models，必要时迁移配置；不保留无用旧依赖。卸载：退出确认进程树结束后删除整个应用目录；事先提示未保存恢复、配置和目录内用户主动保存的图像也会删除。外部源图、外部输出及外部模型不删除。
 
 Windows 自身可能产生 Prefetch、错误报告、最近访问记录、GPU 驱动缓存等系统级痕迹；不承诺法证意义零痕迹。应用不主动在根目录外持久化自管数据，使用 ProcMon 对完整进程树验证。系统文件对话框产生的系统历史与用户指定输出文件是明确边界。
 

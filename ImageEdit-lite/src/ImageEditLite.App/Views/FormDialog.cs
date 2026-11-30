@@ -8,7 +8,8 @@ internal sealed class FormDialog : Window
 {
     public StackPanel Body { get; } = new();
     public Button Accept { get; }
-    public FormDialog(Window owner, string title, string accept = "确定", int width = 460)
+    public FormDialog(Window owner, string title, string accept = "确定", int width = 460,
+        Func<Task>? apply = null)
     {
         Owner = owner;
         Title = title;
@@ -24,15 +25,46 @@ internal sealed class FormDialog : Window
         var layout = new DockPanel { Margin = new Thickness(18) };
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
         Accept = new Button { Content = accept, IsDefault = true, MinWidth = 82, Padding = new Thickness(10, 5, 10, 5) };
-        Accept.Click += (_, _) => DialogResult = true;
         buttons.Children.Add(Accept);
-        buttons.Children.Add(new Button
+        var cancel = new Button
         {
-            Content = "返回", IsCancel = true, MinWidth = 82, Margin = new Thickness(8, 0, 0, 0),
+            Content = apply is null ? "返回" : "取消", IsCancel = true, MinWidth = 82, Margin = new Thickness(8, 0, 0, 0),
             Padding = new Thickness(10, 5, 10, 5)
-        });
+        };
+        buttons.Children.Add(cancel);
         DockPanel.SetDock(buttons, Dock.Bottom);
         layout.Children.Add(buttons);
+        if (apply is null) Accept.Click += (_, _) => DialogResult = true;
+        else
+        {
+            var errorText = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) };
+            DockPanel.SetDock(errorText, Dock.Bottom);
+            bool submitting = false;
+            Closing += (_, args) => args.Cancel = submitting;
+            Accept.Click += async (_, _) =>
+            {
+                if (submitting) return;
+                submitting = true;
+                errorText.Text = "正在验证并保存…";
+                Accept.IsEnabled = cancel.IsEnabled = Body.IsEnabled = false;
+                try
+                {
+                    await apply();
+                    submitting = false;
+                    DialogResult = true;
+                }
+                catch (Exception error)
+                {
+                    errorText.Text = error.Message;
+                }
+                finally
+                {
+                    submitting = false;
+                    Accept.IsEnabled = cancel.IsEnabled = Body.IsEnabled = true;
+                }
+            };
+            layout.Children.Add(errorText);
+        }
         layout.Children.Add(new ScrollViewer { Content = Body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             Margin = new Thickness(0, 0, 0, 12) });
         Content = layout;

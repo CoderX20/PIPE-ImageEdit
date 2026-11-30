@@ -120,8 +120,10 @@ public partial class MainWindow : Window
         {
             pipe = null;
             await connection.DisposeAsync();
-            throw new InvalidDataException("ImageEdit-lite V1.1.1 需要 PIPE V0.3.1 或更新版本。");
+            throw new InvalidDataException("ImageEdit-lite V1.1.2 需要 PIPE V0.3.1 或更新版本。");
         }
+        var commands = capabilities.Field("commands").Items().Select(item => item.GetString()).ToHashSet();
+        modelEditingSupported = commands.Contains("model.config") && commands.Contains("model.update");
         using var config = JsonDocument.Parse(File.ReadAllText(paths.Config));
         historyLimit = Math.Clamp(config.RootElement.Field("history").Integer("maxSteps", 15), 0, 15);
         var operations = capabilities.Field("operations").Items().Select(item => item.GetString()).ToHashSet();

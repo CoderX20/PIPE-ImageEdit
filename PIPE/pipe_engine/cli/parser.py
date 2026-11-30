@@ -71,10 +71,15 @@ def command_parser():
             leaf.add_argument("--request")
         if command in ("edit.describe", "edit.run", "ai.describe", "ai.run"):
             leaf.add_argument("--operation")
-        if command in ("backend.info", "backend.validate", "model.info", "model.validate", "model.remove"):
+        if command == "model.list":
+            leaf.add_argument("--check", action="store_true")
+        if command in ("backend.info", "backend.validate", "model.info", "model.config",
+                       "model.validate", "model.update", "model.remove"):
             leaf.add_argument("--id")
-        if command in ("model.add", "ai.run"):
+        if command in ("model.add", "model.update", "ai.run"):
             leaf.add_argument("--manifest")
+        if command in ("model.add", "model.update"):
+            leaf.add_argument("--portable", action="store_true")
         if command == "ai.run":
             leaf.add_argument("--model-id", dest="modelId")
             leaf.add_argument("--prompt")

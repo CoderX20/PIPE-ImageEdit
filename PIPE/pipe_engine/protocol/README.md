@@ -26,4 +26,6 @@
 
 `progress` 为 0–1 或 `null`，耗时字段以毫秒表示。错误包含 `code/message/details/retryable`。收到确认后等终态才使用其结果。
 
+模型管理命令沿用协议 1.x。 `model.list` 接受可选的 `check: true`，返回静态检查结果和解析后的 `weightsPath`。 `model.config` 使用 `id` 读取已注册条目的原始 `manifest` 及其 `manifestDirectory`。 `model.update` 接受 `id` 和候选 `manifest` 文件路径，校验通过后在 SQLite 事务中替换注册路径。 `model.add` 与 `model.update` 都接受可选的 `portable: true`，将清单路径按工作区相对存储。清单内组件路径仍以清单目录为基准。 `model.remove` 只注销记录。
+
 `edit.run` 和 `ai.run` 在成功时返回独立快照，原恢复检查点保持原值。调用 `image.retain` 时用顶层 `baseVersion` 指定新检查点，用 `parameters.retainVersions` 提交仍需保留的其他快照 ID。引擎原子更新检查点并释放其余快照。GUI 自行决定何时调用它以接受结果、撤销或重做。`image.info`、`image.preview`、`image.tile` 和保存命令可通过 `baseVersion` 读取明确指定的快照，省略时读取检查点。未知快照返回 `STALE_VERSION`。无会话的文件式编辑直接写到指定输出路径。读写示例及宿主退出约定见[集成说明](../../docs/README.md)。

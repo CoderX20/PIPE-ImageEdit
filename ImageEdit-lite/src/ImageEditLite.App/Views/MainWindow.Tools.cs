@@ -127,13 +127,11 @@ public partial class MainWindow
         var previous = AiModel.SelectedValue as string;
         var tool = AiChoice.SelectedItem as Tool;
         string[] ids = tool is null ? [] : aiModels.Field(tool.Id).Items()
-            .Select(item => item.GetString()).OfType<string>().Where(id => id != "mock").ToArray();
-        var preferred = previous ?? settings.DefaultModel;
-        if (preferred is not null && FindModel(preferred).Text("status") == "invalid")
-            ids = [preferred, .. ids];
+            .Select(item => item.GetString()).OfType<string>()
+            .Where(id => id != "mock" && FindModel(id).Text("status") is "ready" or "loaded").ToArray();
         AiModel.ItemsSource = ids.Select(id => new AiModelOption(id, ModelLabel(FindModel(id)))).ToArray();
         AiModel.SelectedValue = ids.Contains(previous) ? previous : ids.Contains(settings.DefaultModel)
-            ? settings.DefaultModel : ids.FirstOrDefault();
+            ? settings.DefaultModel : ids.Contains(engineDefaultModel) ? engineDefaultModel : null;
         Prompt.Visibility = PromptLabel.Visibility = tool?.Id == "custom" ? Visibility.Visible : Visibility.Collapsed;
         RefreshControls();
     }

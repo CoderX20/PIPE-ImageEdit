@@ -1,6 +1,7 @@
 """Discover models, manage native sessions and map backend output to the ROI."""
 
 from contextlib import closing
+import os
 from pathlib import Path
 import sqlite3
 import tempfile
@@ -9,6 +10,7 @@ from threading import RLock, Timer
 import numpy as np
 from PIL import Image
 
+from pipe_engine.core.config import read_object
 from pipe_engine.core.errors import EngineError, invalid
 from pipe_engine.core.paths import APP_ROOT
 from pipe_engine.imaging.io import flag, path_param
@@ -53,7 +55,8 @@ class Models:
         with closing(sqlite3.connect(self.registry)) as db:
             if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='models'").fetchone() is None:
                 return {}
-            return dict(db.execute("SELECT id, path FROM models"))
+            return {identifier: self.registry.parent / path
+                    for identifier, path in db.execute("SELECT id, path FROM models")}
 
     def validate_backend(self, identifier):
         if identifier == "onnx":
@@ -73,7 +76,7 @@ class Models:
             raise invalid("id or modelId is required")
         paths = self.paths()
         if identifier in paths:
-            model = manifest.from_file(Path(paths[identifier]))
+            model = manifest.from_file(paths[identifier])
             if model.id != identifier:
                 raise manifest.bad("Registered manifest id has changed")
             return model
@@ -88,24 +91,59 @@ class Models:
             state = "loaded" if self.loaded == model and self.worker.child.poll() is None else "ready"
         return dict(model.info(), status=state)
 
-    def list(self):
+    @staticmethod
+    def config_info(data, root):
+        files = data.get("files")
+        weights = (files.get("diffusionModel") or files.get("model")) if isinstance(files, dict) else None
+        path = str((root / weights).resolve()) if isinstance(weights, str) and weights and "\x00" not in weights else None
+        return dict(displayName=data.get("displayName"), variant=data.get("variant"), weightsPath=path)
+
+    def checked_info(self, model):
+        if model.backend == "onnx":
+            onnx.validate()
+        else:
+            sd_cpp.validate_cli(model)
+        weights = model.files.get("diffusionModel", model.files.get("model"))
+        return dict(self.info(model), weightsPath=str(weights), protected=model is self.builtin)
+
+    def list(self, check=False):
         items = [mock.MODEL]
         if self.builtin:
-            items.append(self.info(self.builtin))
+            try:
+                items.append(self.checked_info(self.builtin) if check else self.info(self.builtin))
+            except EngineError as error:
+                items.append(dict(self.info(self.builtin), status="invalid", error=str(error),
+                                  errorCode=error.code, protected=True,
+                                  weightsPath=str(self.builtin.files["diffusionModel"])))
         elif self.builtin_error:
             items.append(dict(id="flux2-klein-4b", backend="stable-diffusion.cpp",
-                              status="invalid", error=self.builtin_error))
-        for identifier in self.paths():
+                              status="invalid", error=self.builtin_error, protected=True,
+                              weightsPath=str(manifest.builtin_files(APP_ROOT)["diffusionModel"])))
+        for identifier, path in self.paths().items():
+            details = {}
             try:
-                items.append(self.info(self.find(identifier)))
+                data = read_object(path)
+                if check:
+                    details = self.config_info(data, path.parent)
+                model = manifest.parse(data, path.parent, path)
+                if model.id != identifier:
+                    raise manifest.bad("Registered manifest id has changed")
+                items.append(self.checked_info(model) if check else self.info(model))
             except (OSError, EngineError) as error:
-                items.append(dict(id=identifier, backend=None, status="invalid", error=str(error)))
+                items.append(dict(id=identifier, backend=None, status="invalid", error=str(error), manifest=str(path),
+                                  errorCode=getattr(error, "code", None), **details))
         return items
 
     def command(self, command, params, task):
         identifier = params.get("id")
         if command == "model.list":
-            return {"models": self.list()}
+            default = self.default or (self.builtin.id if self.builtin else None)
+            return {"models": self.list(flag(params, "check")), "defaultId": default}
+        if command == "model.config":
+            path = self.paths().get(identifier) if isinstance(identifier, str) else None
+            if path is None:
+                raise invalid("Only registered models can be edited")
+            return {"manifest": read_object(path), "manifestDirectory": str(path.parent)}
         if command == "model.inspect_file":
             path = path_param(params, "input")
             configure = flag(params, "configure")
@@ -113,6 +151,8 @@ class Models:
                 self.validate(self.builtin, task)
                 return {"existingId": self.builtin.id}
             description = weight_files.inspect(path, APP_ROOT)
+            if configure and description["backend"] == "onnx":
+                return {"manifest": description}
             if description.get("variant"):
                 files = description["files"]
                 missing = [role for role in ("textEncoder", "vae")
@@ -124,18 +164,29 @@ class Models:
                     raise manifest.bad("Missing compatible model components: " + ", ".join(missing))
             self.validate(manifest.parse(description, path.parent), task)
             return {"manifest": description}
-        if command == "model.add":
+        if command in ("model.add", "model.update"):
             path = path_param(params, "manifest")
             model = manifest.from_file(path)
-            self.validate(model, task)
             if self.builtin and model.id == self.builtin.id:
                 raise invalid("The local preset id is reserved")
-            with closing(sqlite3.connect(self.registry)) as db, db:
+            update = command == "model.update"
+            if update and (identifier != model.id or identifier not in self.paths()):
+                raise invalid("The updated manifest must match an existing registered model id")
+            self.validate(model, task)
+            stored_path = os.path.relpath(path, self.registry.parent) if flag(params, "portable") else str(path)
+            with self.lock, closing(sqlite3.connect(self.registry)) as db, db:
                 db.execute("CREATE TABLE IF NOT EXISTS models(id TEXT PRIMARY KEY, path TEXT NOT NULL)")
-                try:
-                    db.execute("INSERT INTO models VALUES (?,?)", (model.id, str(path)))
-                except sqlite3.IntegrityError as error:
-                    raise invalid(f"Model already registered: {model.id}") from error
+                if update:
+                    result = db.execute("UPDATE models SET path=? WHERE id=?", (stored_path, identifier))
+                    if result.rowcount != 1:
+                        raise invalid("The model is no longer registered")
+                    if self.loaded and self.loaded.id == identifier:
+                        self.close()
+                else:
+                    try:
+                        db.execute("INSERT INTO models VALUES (?,?)", (model.id, stored_path))
+                    except sqlite3.IntegrityError as error:
+                        raise invalid(f"Model already registered: {model.id}") from error
             return self.info(model)
         if command == "model.remove":
             if not isinstance(identifier, str) or identifier not in self.paths():

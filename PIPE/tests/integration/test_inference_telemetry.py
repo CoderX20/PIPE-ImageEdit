@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import struct
 
 import numpy as np
@@ -95,6 +96,47 @@ def test_onnx_candidate_and_retained_snapshots(client, tmp_path):
     np.testing.assert_array_equal(np.asarray(Image.open(output)), expected)
     assert cli(tmp_path, "model", "remove", "--id", model["id"])["result"]["removed"]
     assert manifest.exists() and manifest.with_suffix(".onnx").exists()
+
+
+def test_model_update_preserves_registration_and_portable_paths(client, tmp_path):
+    pytest.importorskip("onnxruntime")
+    folder = tmp_path / "应用 模型"
+    folder.mkdir()
+    original = model_file(folder, "rgb")
+    weights = original.with_suffix(".onnx")
+    inspected, _ = client.request("model.inspect_file", dict(input=str(weights), configure=True))
+    assert inspected["result"]["manifest"]["backend"] == "onnx"
+    data = json.loads(original.read_text(encoding="utf-8"))
+    data["extra"] = {"preserve": True}
+    original.write_text(json.dumps(data), encoding="utf-8")
+    identifier = data["id"]
+    assert client.request("model.add", {"manifest": str(original), "portable": True})[0]["ok"]
+    assert not client.request("model.add", {"manifest": str(original)})[0]["ok"]
+    config = client.request("model.config", {"id": identifier})[0]["result"]
+    assert config == dict(manifest=data, manifestDirectory=str(folder))
+    assert client.request("model.load", {"id": identifier})[0]["result"]["status"] == "loaded"
+    updated = folder / "updated.json"
+    draft = dict(config["manifest"], displayName="新名称", files={"model": "missing.onnx"})
+    updated.write_text(json.dumps(draft), encoding="utf-8")
+    params = dict(id=identifier, manifest=str(updated), portable=True)
+    assert not client.request("model.update", params)[0]["ok"]
+    assert client.request("model.info", {"id": identifier})[0]["result"]["status"] == "loaded"
+    assert client.request("model.config", {"id": identifier})[0]["result"] == config
+    draft["files"]["model"] = weights.name
+    updated.write_text(json.dumps(draft), encoding="utf-8")
+    assert client.request("model.update", params)[0]["result"]["status"] == "ready"
+    assert client.request("model.config", {"id": identifier})[0]["result"]["manifest"] == draft
+    assert json.loads(original.read_text(encoding="utf-8")) == data
+
+    relocated = tmp_path / "relocated"
+    shutil.copytree(folder, relocated / folder.name)
+    shutil.copyfile(tmp_path / "model-registry.sqlite", relocated / "model-registry.sqlite")
+    models = cli(relocated, "model", "list", "--check")["result"]["models"]
+    model = next(item for item in models if item["id"] == identifier)
+    assert model["weightsPath"] == str(relocated / folder.name / weights.name)
+    assert model["status"] == "ready" and model["displayName"] == "新名称"
+    assert cli(relocated, "model", "remove", "--id", identifier)["result"]["removed"]
+    assert (relocated / folder.name / weights.name).exists()
 
 
 def test_concave_onnx_roundtrip_preserves_notch_and_outside(client, tmp_path):

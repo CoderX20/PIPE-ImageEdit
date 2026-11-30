@@ -4,8 +4,8 @@
 
 | 组成 | 版本 | 形态 | 职责 |
 | --- | --- | --- | --- |
-| **PIPE**（Python Image Process Engine） | V0.3.1 | CLI + 常驻 JSONL 服务 + Windows Forms 参考界面 | 图像读写、传统算法、局部 AI 推理、会话/版本/历史、恢复、硬件遥测 |
-| **ImageEdit-lite** | V1.1.1 | WPF 桌面应用（.NET 10） | 面向普通用户的单窗口编辑器，负责界面、选区、交互与进程托管 |
+| **PIPE**（Python Image Process Engine） | V0.3.2 | CLI + 常驻 JSONL 服务 + Windows Forms 参考界面 | 图像读写、传统算法、局部 AI 推理、会话/版本/历史、恢复、硬件遥测 |
+| **ImageEdit-lite** | V1.1.2 | WPF 桌面应用（.NET 10） | 面向普通用户的单窗口编辑器，负责界面、选区、交互与进程托管 |
 
 两者职责严格分离：**像素计算全部在 PIPE**，ImageEdit-lite 只做展示、交互、命令组织与客户端资源控制，通过 STDIO + UTF-8 JSONL（协议版本 1.1）通信。ImageEdit-lite 发行包内自带 PIPE V0.3.1 与 FLUX.2 Klein 4B 模型，解压即用。
 
@@ -23,8 +23,8 @@
 
 ```text
 E:\DSH\PIPE\
-├─ PIPE\                      PIPE 引擎工程（Python，V0.3.1）
-├─ ImageEdit-lite\            WPF 桌面编辑器工程（C#，V1.1.1）
+├─ PIPE\                      PIPE 引擎工程（Python，V0.3.2）
+├─ ImageEdit-lite\            WPF 桌面编辑器工程（C#，V1.1.2）
 ├─ models\                    共享 AI 模型（默认 FLUX.2 Klein 4B 全套权重）
 ├─ releases\                  对外发布的产品压缩包（仅保留最新版本）
 ├─ verify-v03\                V0.3 验收产物（flux-final、pytest-final）
@@ -35,9 +35,9 @@ E:\DSH\PIPE\
 └─ PIPE_ImageEdit-lite_第三版修改意见.md  第三轮需求变更（R01–R04）
 ```
 
-设计文档分两套：**根目录的版本是需求/设计原稿**，**子工程内的版本是对齐当前实现的更新稿**（`PIPE/PIPE_技术设计.md` 为 V0.3.1 实现版，`ImageEdit-lite/docs/ImageEdit-lite_功能与技术设计.md` 为 V1.1.1 版）。两套并存，修改实现时以子工程内的文档为准。
+设计文档分两套：**根目录的版本是需求/设计原稿**，**子工程内的版本是对齐当前实现的更新稿**（`PIPE/PIPE_技术设计.md` 为 V0.3.2 实现版，`ImageEdit-lite/docs/ImageEdit-lite_功能与技术设计.md` 为 V1.1.2 版）。两套并存，修改实现时以子工程内的文档为准。
 
-## PIPE 引擎（V0.3.1）
+## PIPE 引擎（V0.3.2）
 
 Python 3.11–3.12，入口 `PIPE/pipe_main.py`（由 `pipe_engine.cli.parser.main` 构造命令）。发行版为 PyInstaller onedir 的 `PIPE.exe` + `PIPE-GUI.exe`。
 
@@ -74,7 +74,7 @@ Python 3.11–3.12，入口 `PIPE/pipe_main.py`（由 `pipe_engine.cli.parser.ma
 ```powershell
 # 构建 Windows x64 发行目录（默认 dist/PIPE，发布版用版本化目录）
 & .\build\build-windows.ps1
-& .\build\build-windows.ps1 -DistPath .\dist\0.3.1
+& .\build\build-windows.ps1 -DistPath .\dist\0.3.2
 
 # 源码方式运行
 & .\.venv\Scripts\python.exe .\pipe_main.py --version
@@ -85,13 +85,13 @@ Python 3.11–3.12，入口 `PIPE/pipe_main.py`（由 `pipe_engine.cli.parser.ma
 
 详细参数、命令示例与协议说明见 [`PIPE/README.md`](PIPE/README.md)、[`PIPE/docs/README.md`](PIPE/docs/README.md)、[`PIPE/build/README.md`](PIPE/build/README.md)。
 
-## ImageEdit-lite 桌面端（V1.1.1）
+## ImageEdit-lite 桌面端（V1.1.2）
 
 .NET 10（`global.json` 固定 SDK 10.0.404）+ WPF + 轻量 MVVM，自包含 win-x64 发布。
 
 - **界面**：单窗口、单图像、无图层；左侧选区（浏览/矩形/多边形/清除），中间瓦片视口，右侧传统工具与 AI 工具面板，底部任务进度、日志、模型与硬件监控，状态栏显示尺寸/位深/DPI/缩放/模型与引擎状态。
 - **AI 面板**：本地外扩（像素或百分比，默认 16 px）、保真提示词、ECC、羽化可分别开关；背景编辑走「自定义指令」；可重试的配准失败自动重试一次，仍失败则保留上一版本。
-- **模型管理**：随包 FLUX.2 Klein 4B，可导入本地清单、选择兼容的 GGUF/Safetensors 主模型与配套组件，支持配置 LoRA（受后端限制）。
+- **模型管理**：随包 FLUX.2 Klein 4B，可在表格中添加、编辑和注销本地 GGUF、Safetensors 或 ONNX 模型，支持配置配套组件与兼容 LoRA。
 - **资源与缓存**：按类别展示缓存容量、磁盘余量与可清理空间，清理后报告实际释放量、跳过项、耗时与失败项。
 - **进程安全**：以 Win32 Job Object（`KILL_ON_JOB_CLOSE`）托管 PIPE，挂起启动、身份校验、心跳、强制终止。
 
@@ -121,8 +121,8 @@ ImageEdit-lite\
 
 | 文件 | 大小 | 内容 |
 | --- | --- | --- |
-| `PIPE-V0.3.1-win-x64.zip` | 约 5.4 GB | `PIPE/` 顶层目录：`PIPE.exe`、`PIPE-GUI.exe`、`_internal/`、`backends/`（Vulkan 推理组件）、`models/flux2-klein-4b/`（三个权重） |
-| `ImageEdit-lite-V1.1.1-win-x64.zip` | 约 5.5 GB | 自包含 WPF 应用 + 内置 PIPE V0.3.1 + 后端 + 默认模型 |
+| `PIPE-V0.3.2-win-x64.zip` | 约 5.4 GB | `PIPE/` 顶层目录：`PIPE.exe`、`PIPE-GUI.exe`、`_internal/`、`backends/`（Vulkan 推理组件）、`models/flux2-klein-4b/`（三个权重） |
+| `ImageEdit-lite-V1.1.2-win-x64.zip` | 约 5.5 GB | 自包含 WPF 应用 + 内置 PIPE V0.3.1 + 后端 + 默认模型 |
 
 约定：**发布压缩包只放 `releases/`，工程目录内不留压缩包；每次发布后删除该目录下的旧版本，只保留最新版。**
 
@@ -150,7 +150,7 @@ ImageEdit-lite\
 1. 只执行用户明确指定的步骤，范围外的改动留待指示。
 2. AI 生图模型统一放根目录 `models/`。
 3. 打包完成后的发行包放根目录 `releases/`，工程目录不存放。
-4. `releases/` 只保留最新版本；当前版本为 PIPE `V0.3.1`、ImageEdit-lite `V1.1.1`，打包时核对版本信息与文件名。
+4. `releases/` 只保留最新版本；当前版本为 PIPE `V0.3.2`、ImageEdit-lite `V1.1.2`，打包时核对版本信息与文件名。
 
 ## 备注
 

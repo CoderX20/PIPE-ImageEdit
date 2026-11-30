@@ -186,6 +186,10 @@ def validate_lora(path, diffusion):
 
 
 def inspect(path, root):
+    identifier = file_id(path)
+    if path.suffix.lower() == ".onnx":
+        return dict(id=identifier, displayName=path.stem, backend="onnx", format="onnx",
+                    architecture="onnx", profile="rgb", files={"model": str(path)})
     shapes = diffusion_shapes(path)
     variant = klein_variant(shapes)
     if variant:
@@ -206,11 +210,15 @@ def inspect(path, root):
         defaults = {"steps": 20, "guidanceScale": 7.0, "strength": 0.6}
     else:
         raise bad("Unsupported checkpoint; choose a FLUX.2 Klein 4B/9B diffusion model or a complete Stable Diffusion checkpoint")
-    label = re.sub(r"[^A-Za-z0-9_.-]+", "-", path.stem).strip("-._")[:58] or "model"
-    digest = hashlib.sha256(str(path).casefold().encode("utf-8")).hexdigest()[:12]
-    description = dict(id=f"{label}-{digest}", displayName=path.stem, backend="stable-diffusion.cpp",
+    description = dict(id=identifier, displayName=path.stem, backend="stable-diffusion.cpp",
                 format=path.suffix.lower()[1:], architecture=profile, defaults=defaults,
                 files={key: str(file) for key, file in files.items()})
     if variant:
         description["variant"] = variant
     return description
+
+
+def file_id(path):
+    label = re.sub(r"[^A-Za-z0-9_.-]+", "-", path.stem).strip("-._")[:58] or "model"
+    digest = hashlib.sha256(str(path).casefold().encode("utf-8")).hexdigest()[:12]
+    return f"{label}-{digest}"
