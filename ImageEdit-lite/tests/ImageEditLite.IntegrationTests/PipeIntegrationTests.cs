@@ -20,7 +20,7 @@ public sealed class PipeIntegrationTests : IAsyncLifetime
             var folder = new DirectoryInfo(AppContext.BaseDirectory);
             while (folder is not null && !File.Exists(Path.Combine(folder.FullName, "ImageEditLite.sln")))
                 folder = folder.Parent;
-            engine = folder is null ? null : Path.Combine(folder.FullName, "..", "PIPE", "dist", "0.3.1", "PIPE", "PIPE.exe");
+            engine = folder is null ? null : Path.Combine(folder.FullName, "..", "PIPE", "dist", "0.3.3", "PIPE", "PIPE.exe");
         }
         Assert.True(File.Exists(engine), "Set IMAGEEDITLITE_TEST_ENGINE to the built PIPE.exe.");
         paths = new AppPaths(root, engine);

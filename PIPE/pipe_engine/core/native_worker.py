@@ -130,6 +130,7 @@ def execute(values):
         child.wait()
         return {"simulated": True}
     from pipe_engine.algorithms.registry import execute as edit
+    from pipe_engine.algorithms.color_matching import capture
     from pipe_engine.imaging.snapshot import Version
     from pipe_engine.imaging import compositor, io
     from pipe_engine.imaging.pyramid import Pyramid
@@ -176,17 +177,29 @@ def execute(values):
                                      values["format"], values["parameters"], task)
     region = parse_region(values["region"], source.meta["width"], source.meta["height"])
     if action == "edit":
-        meta, blocks = edit(values["tool"], source, region, values["parameters"], store, set(), task)
+        meta, blocks = edit(values["tool"], source, region, values["parameters"], store, set(), task,
+                            values.get("reference"))
     elif action == "composite":
         with np.load(values["payload"], allow_pickle=False) as payload:
             authorized = payload["mask"]
+            original = payload["source"]
+            coverage = []
             whole_image = (tuple(values["box"]) == (0, 0, source.meta["width"], source.meta["height"])
                            and authorized.all())
-            target = compositor.map_result(payload["generated"], payload["source"], authorized,
+            target = compositor.map_result(payload["generated"], original, authorized,
                                            values["alignment"], values["color_match"], values["matte"],
-                                           whole_image=whole_image)
+                                           whole_image=whole_image, capture=coverage.append)
             meta, blocks = compositor.apply(source, store, region, values["box"], authorized, target,
                                             values["feather"], values["matte"], set(), task)
+            reference = values.get("reference_output")
+            if reference and not whole_image and not values["matte"] and not values["color_match"]:
+                alpha = store.read(source, values["box"])[..., -1] if source.meta["alpha"] else None
+                samples = capture(original, target, authorized, coverage[0], alpha)
+                if samples is not None and sum(array.nbytes for array in samples.values()) + 2048 <= store.budget - store.used:
+                    try:
+                        np.savez(reference, **samples)
+                    except OSError:
+                        Path(reference).unlink(missing_ok=True)
     else:
         raise ValueError(f"Unknown worker operation: {action}")
     return dict(meta=meta, blocks=blocks)

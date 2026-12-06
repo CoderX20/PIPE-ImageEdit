@@ -1,6 +1,7 @@
 """Parameter schemas and validation for the core image tools."""
 
 import math
+import re
 
 from pipe_engine.core.errors import invalid
 
@@ -21,12 +22,18 @@ def validate(schema, values):
         raise invalid(f"Unsupported algorithm parameters: {', '.join(sorted(unknown))}")
     result = {}
     for key, rule in schema.items():
-        value = values.get(key, rule["default"])
+        value = values.get(key, rule.get("default"))
+        if key not in values and value is None:
+            result[key] = None
+            continue
         if rule["type"] == "string":
-            valid = value in rule["enum"]
+            valid = isinstance(value, str) and (
+                value in rule["enum"] if "enum" in rule else re.fullmatch(rule["pattern"], value))
         else:
             valid_type = type(value) is int or (rule["type"] == "number" and type(value) is float)
             valid = valid_type and rule["minimum"] <= value <= rule["maximum"] and math.isfinite(value)
+            if "enum" in rule:
+                valid = valid and value in rule["enum"]
         if not valid:
             raise invalid(f"Invalid value for {key}")
         result[key] = value

@@ -6,6 +6,7 @@ import cv2
 import numpy as np
 
 from pipe_engine.algorithms.base import choice, number, validate
+from pipe_engine.algorithms import color_matching
 from pipe_engine.core.errors import invalid
 from pipe_engine.imaging.mask import intersection, polygon_mask
 
@@ -19,6 +20,7 @@ TOOLS = {
                                     strength=number(10, 0, 100))),
     "crop": ("geometry", {}),
     "mosaic": ("block", dict(blockSize=number(16, 1, 2048, "integer"))),
+    **{op: ("statistics", fields) for op, fields in color_matching.SCHEMAS.items()},
 }
 
 
@@ -149,7 +151,7 @@ def mosaic(source, store, box, channels, size):
                  (np.arange(x, x+w) - left)[None, :] // size]
 
 
-def execute(operation, source, region, parameters, store, staged, task):
+def execute(operation, source, region, parameters, store, staged, task, reference=None):
     info = describe(operation)
     p = validate(TOOLS[operation][1], parameters)
     if region.kind not in info["regions"]:
@@ -167,6 +169,9 @@ def execute(operation, source, region, parameters, store, staged, task):
     if operation == "denoise" and p["method"] == "nlm" and meta["bitDepth"] != 8:
         raise invalid("nlm requires 8-bit pixels")
     maximum = 2 ** meta["bitDepth"] - 1
+    if operation in color_matching.SCHEMAS:
+        return color_matching.execute(operation, source, store, region, parameters, p, reference,
+                                      staged, task, channels, maximum)
     tables = None
     if operation == "contrast" and p["method"] == "clahe" and p["factor"] > 0:
         task.phase("statistics", "Collecting global CLAHE histograms")

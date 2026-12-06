@@ -13,52 +13,96 @@ public partial class MainWindow
     {
         ["amount"] = "强度", ["radius"] = "半径（像素）", ["threshold"] = "阈值",
         ["factor"] = "系数", ["method"] = "方法", ["red"] = "红色增益", ["green"] = "绿色增益",
-        ["blue"] = "蓝色增益", ["strength"] = "强度", ["blockSize"] = "区块边长（像素）"
+        ["blue"] = "蓝色增益", ["strength"] = "强度", ["blockSize"] = "区块边长（像素）",
+        ["referenceMode"] = "参考区域", ["referencePadding"] = "外围距离（原图像素）",
+        ["featherPixels"] = "内侧羽化（原图像素）", ["maxGain"] = "最大增益",
+        ["lStrength"] = "L 亮度强度", ["aStrength"] = "a 色彩强度", ["bStrength"] = "b 色彩强度",
+        ["meanStrength"] = "均值强度", ["stdStrength"] = "标准差强度", ["matchStrength"] = "匹配强度",
+        ["outlierSigma"] = "离群阈值（σ）", ["maxIterations"] = "最大迭代次数",
+        ["channelMode"] = "通道", ["bins"] = "直方图区间数"
     };
+    private static readonly Dictionary<string, string> ChoiceLabels = new()
+    {
+        ["surroundings"] = "选区外围", ["ai_context"] = "AI 编辑上下文",
+        ["rgb"] = "RGB", ["l"] = "仅亮度"
+    };
+    private sealed record ParameterChoice(string Value, string Label);
     private readonly Dictionary<string, (FrameworkElement Input, JsonElement Spec)> toolInputs = new();
+    private readonly Dictionary<string, Dictionary<string, string>> toolDrafts = new();
 
-    private void TraditionalChanged(object sender, SelectionChangedEventArgs e) => BuildToolParameters();
+    private static double ParameterScale(JsonElement field) => field.Text("type") == "number" &&
+        field.Field("minimum").GetDouble() == 0 && field.Field("maximum").GetDouble() == 1 ? 100 : 1;
 
     private void BuildToolParameters()
     {
         if (TraditionalParameters is null) return;
         TraditionalParameters.Children.Clear();
         toolInputs.Clear();
-        if (TraditionalChoice.SelectedItem is not Tool tool || !toolSpecs.TryGetValue(tool.Id, out var spec))
+        if (activeTool is not { } tool || !toolSpecs.TryGetValue(tool.Id, out var spec))
         {
+            if (activeTool is not null)
+                TraditionalParameters.Children.Add(new TextBlock
+                    { Text = "当前 PIPE 版本不支持此工具。", TextWrapping = TextWrapping.Wrap });
             RefreshControls();
             return;
         }
-        foreach (var property in spec.Field("schema").Field("properties").EnumerateObject())
+        TraditionalParameters.Children.Add(new TextBlock { Text = tool.Description, TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 0, 0, 8) });
+        if (!toolDrafts.TryGetValue(tool.Id, out var draft)) toolDrafts[tool.Id] = draft = new();
+        foreach (var property in spec.Field("schema").Field("properties").EnumerateObject()
+                     .OrderBy(property => property.Name == "referenceMode" ? 0 : 1))
         {
             var key = property.Name;
+            if (key == "referenceId") continue;
             var field = property.Value;
             string label = ParameterLabels.GetValueOrDefault(key, key);
             var choices = field.Field("enum").Items().Select(item => item.ToString()).ToArray();
             FrameworkElement input;
             if (choices.Length > 0)
             {
-                var combo = new ComboBox { ItemsSource = choices, SelectedItem = field.Field("default").ToString() };
-                combo.SelectionChanged += (_, _) => RefreshControls();
+                var initial = field.Field("default").ToString();
+                label += $"（默认 {ChoiceLabels.GetValueOrDefault(initial, initial)}）";
+                var combo = new ComboBox
+                {
+                    ItemsSource = choices.Select(value => new ParameterChoice(value, ChoiceLabels.GetValueOrDefault(value, value))),
+                    DisplayMemberPath = nameof(ParameterChoice.Label), SelectedValuePath = nameof(ParameterChoice.Value)
+                };
+                combo.SelectedValue = draft.GetValueOrDefault(key, initial);
+                combo.SelectionChanged += (_, _) =>
+                {
+                    if (combo.SelectedValue is string value) draft[key] = value;
+                    RefreshControls();
+                };
                 input = combo;
             }
             else
             {
-                label += $"（{field.Field("minimum")}–{field.Field("maximum")}）";
-                double initial = field.Field("default").GetDouble();
-                var text = new TextBox { Text = initial.ToString(CultureInfo.CurrentCulture),
+                double scale = ParameterScale(field);
+                string unit = scale == 100 ? "%" : "";
+                double initial = field.Field("default").GetDouble() * scale;
+                label += $"（{field.Field("minimum").GetDouble() * scale}–{field.Field("maximum").GetDouble() * scale}{unit}，默认 {initial}{unit}）";
+                var text = new TextBox { Text = draft.GetValueOrDefault(key, initial.ToString(CultureInfo.CurrentCulture)),
                     Margin = new Thickness(0, 4, 0, 8) };
-                text.TextChanged += (_, _) => RefreshControls();
+                text.TextChanged += (_, _) => { draft[key] = text.Text; RefreshControls(); };
                 input = text;
             }
-            TraditionalParameters.Children.Add(new TextBlock { Text = label });
+            var caption = new TextBlock { Text = label, ToolTip = label, TextWrapping = TextWrapping.Wrap };
+            TraditionalParameters.Children.Add(caption);
             TraditionalParameters.Children.Add(input);
-            if (key is ("amount" or "strength" or "factor") && input is TextBox numeric)
+            if (key == "referencePadding" && toolInputs.GetValueOrDefault("referenceMode").Input is ComboBox mode)
+            {
+                void UpdatePadding() => caption.Visibility = input.Visibility =
+                    mode.SelectedValue as string == "ai_context" ? Visibility.Collapsed : Visibility.Visible;
+                mode.SelectionChanged += (_, _) => UpdatePadding();
+                UpdatePadding();
+            }
+            if (key is ("amount" or "strength" or "factor") && input is TextBox numeric && ParameterScale(field) == 1)
             {
                 var slider = new Slider
                 {
                     Minimum = field.Field("minimum").GetDouble(), Maximum = field.Field("maximum").GetDouble(),
-                    Value = field.Field("default").GetDouble(), Margin = new Thickness(0, 0, 0, 8),
+                    Value = double.TryParse(numeric.Text, out var saved) && double.IsFinite(saved)
+                        ? saved : field.Field("default").GetDouble(), Margin = new Thickness(0, 0, 0, 8),
                     SmallChange = 0.1, LargeChange = 1,
                     AutoToolTipPlacement = System.Windows.Controls.Primitives.AutoToolTipPlacement.TopLeft,
                     AutoToolTipPrecision = 2
@@ -84,22 +128,31 @@ public partial class MainWindow
         }
         if (tool.Id == "crop")
             TraditionalParameters.Children.Add(new TextBlock { Text = "用矩形选区指定裁剪范围。", TextWrapping = TextWrapping.Wrap });
+        if (toolInputs.Count > 0)
+        {
+            var reset = new Button { Content = "恢复默认", HorizontalAlignment = HorizontalAlignment.Left };
+            reset.Click += (_, _) => { draft.Clear(); BuildToolParameters(); };
+            TraditionalParameters.Children.Add(reset);
+        }
         RefreshControls();
     }
 
     private bool TryToolParameters(out Dictionary<string, object> values)
     {
         values = new();
+        bool aiContext = toolInputs.GetValueOrDefault("referenceMode").Input is ComboBox { SelectedValue: "ai_context" };
         foreach (var (key, item) in toolInputs)
         {
-            if (item.Input is ComboBox { SelectedItem: string choice })
+            if (key == "referencePadding" && aiContext) continue;
+            if (item.Input is ComboBox { SelectedValue: string choice })
             {
-                values[key] = choice;
+                values[key] = item.Spec.Text("type") == "integer" ? int.Parse(choice, CultureInfo.InvariantCulture) : choice;
                 continue;
             }
             if (item.Input is not TextBox text) return false;
-            if (!double.TryParse(text.Text, NumberStyles.Float, CultureInfo.CurrentCulture, out double number) ||
-                !double.IsFinite(number) || number < item.Spec.Field("minimum").GetDouble() ||
+            if (!double.TryParse(text.Text, NumberStyles.Float, CultureInfo.CurrentCulture, out double number)) return false;
+            number /= ParameterScale(item.Spec);
+            if (!double.IsFinite(number) || number < item.Spec.Field("minimum").GetDouble() ||
                 number > item.Spec.Field("maximum").GetDouble()) return false;
             if (item.Spec.Text("type") == "integer")
             {
@@ -176,13 +229,17 @@ public partial class MainWindow
                 return "请输入编辑指令。";
             return null;
         }
-        if (TraditionalChoice.SelectedItem is not Tool tool || !toolSpecs.TryGetValue(tool.Id, out var spec))
-            return "PIPE 未提供可用的传统工具。";
+        if (activeTool is not { } tool || !ToolSelectionVisible) return "请在工具树中选择可见的工具。";
+        if (!toolSpecs.TryGetValue(tool.Id, out var spec)) return "当前 PIPE 版本不支持此工具。";
         if (!spec.Field("regions").Items().Any(item => item.GetString() == Viewport.RegionType))
             return "当前工具不支持这种选区。";
         if (!spec.Field("bitDepths").Items().Any(item => item.GetInt32() == session.BitDepth))
             return $"当前工具不支持 {session.BitDepth} 位图像。";
         if (!TryToolParameters(out var values)) return "请填写范围内的工具参数。";
+        if (values.GetValueOrDefault("referenceMode") is "ai_context" && ColorReference(session) is null)
+            return "当前版本和选区没有可用的 AI 上下文。请回到生成结果并恢复原选区。";
+        if (values.GetValueOrDefault("referenceMode") is "surroundings" && Viewport.RegionType == "full")
+            return "全图没有选区外围。请缩小选区，或使用有效的 AI 上下文或基础色彩调整。";
         if (values.GetValueOrDefault("method") is string method &&
             spec.Field("methodBitDepths").Field(method) is { ValueKind: JsonValueKind.Array } bits &&
             !bits.Items().Any(item => item.GetInt32() == session.BitDepth))
@@ -199,7 +256,9 @@ public partial class MainWindow
             await RunAiAsync(session, region);
             return;
         }
-        if (TraditionalChoice.SelectedItem is not Tool tool || !TryToolParameters(out var values)) return;
+        if (activeTool is not { } tool || !TryToolParameters(out var values)) return;
+        if (values.GetValueOrDefault("referenceMode") is "ai_context")
+            values["referenceId"] = ColorReference(session)!;
         if (tool.Id == "crop")
         {
             var size = Viewport.RegionDimensions();
@@ -213,6 +272,11 @@ public partial class MainWindow
         }
         await ApplyTraditionalAsync(session, tool.Id, region, values, tool.Label);
     }
+
+    private string? ColorReference(ImageEditLite.Core.Models.ImageSession session) =>
+        session.ColorReferenceId is not null &&
+        JsonElement.DeepEquals(session.ColorReferenceRegion, JsonSerializer.SerializeToElement(Viewport.Region()))
+            ? session.ColorReferenceId : null;
 
     private Task<bool> ApplyTraditionalAsync(ImageEditLite.Core.Models.ImageSession session, string tool,
         object region, object values, string label = "传统编辑") =>

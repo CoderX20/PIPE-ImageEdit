@@ -199,6 +199,11 @@ public partial class MainWindow
         await RunUiAsync("清理缓存", async () =>
         {
             var result = await RunPipeAsync("cache.clean", new { scope, dryRun = false, confirmDiscard = scope == "recovery" });
+            if (scope == "session" && image is { ColorReferenceId: not null } current)
+            {
+                var state = await RunPipeAsync("image.info", session: current);
+                image = current with { ColorReferenceId = state.Text("colorReferenceId") };
+            }
             var report = new FormDialog(this, "缓存清理结果", "关闭", 565);
             report.AddParagraph(string.Join(Environment.NewLine,
                 $"实际释放：{CacheBytes(result, "reclaimedBytes")}",

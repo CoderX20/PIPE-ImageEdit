@@ -99,18 +99,55 @@
                 </StackPanel>
             </Grid>
             <GridSplitter Grid.Column="2" Width="5" HorizontalAlignment="Stretch" Background="#DCE2EB"/>
-            <ScrollViewer Grid.Column="3" VerticalScrollBarVisibility="Auto" Background="White">
-                <StackPanel Margin="16">
-                    <TextBlock Text="编辑工具" Style="{StaticResource PanelTitle}"/>
-                    <TabControl x:Name="ToolTabs" SelectionChanged="ToolTabChanged" Margin="0,10,0,0">
+            <Grid Grid.Column="3" Background="White" Margin="16">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <TextBlock Text="编辑工具" Style="{StaticResource PanelTitle}"/>
+                <TabControl Grid.Row="1" x:Name="ToolTabs" SelectionChanged="ToolTabChanged" Margin="0,10,0,0">
                         <TabItem Header="传统工具">
-                            <StackPanel Margin="8">
-                                <TextBlock Text="工具"/>
-                                <ComboBox x:Name="TraditionalChoice" SelectionChanged="TraditionalChanged" DisplayMemberPath="Label"/>
-                                <StackPanel x:Name="TraditionalParameters"/>
-                            </StackPanel>
+                            <Grid Margin="8">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                    <RowDefinition Height="5"/>
+                                    <RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="搜索工具名称或关键词"/>
+                                    <TextBox x:Name="ToolSearch" TextChanged="ToolSearchChanged"
+                                             AutomationProperties.Name="搜索传统工具" Margin="0,4,0,4"/>
+                                    <TextBlock x:Name="ToolTreeStatus" Visibility="Collapsed" TextWrapping="Wrap"/>
+                                </StackPanel>
+                                <TreeView Grid.Row="1" x:Name="ToolTree"
+                                          SelectedItemChanged="ToolTreeSelectionChanged"
+                                          TreeViewItem.Expanded="ToolTreeExpansionChanged"
+                                          TreeViewItem.Collapsed="ToolTreeExpansionChanged"
+                                          ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                                          ScrollViewer.VerticalScrollBarVisibility="Auto">
+                                    <TreeView.ItemContainerStyle>
+                                        <Style TargetType="TreeViewItem">
+                                            <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}"/>
+                                            <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}"/>
+                                        </Style>
+                                    </TreeView.ItemContainerStyle>
+                                    <TreeView.ItemTemplate>
+                                        <HierarchicalDataTemplate ItemsSource="{Binding Children}">
+                                            <TextBlock Text="{Binding Label}" ToolTip="{Binding Description}"/>
+                                        </HierarchicalDataTemplate>
+                                    </TreeView.ItemTemplate>
+                                </TreeView>
+                                <GridSplitter Grid.Row="2" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                              ResizeDirection="Rows" Background="#DCE2EB"/>
+                                <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto">
+                                    <StackPanel x:Name="TraditionalParameters" Margin="0,6,2,0"/>
+                                </ScrollViewer>
+                            </Grid>
                         </TabItem>
                         <TabItem Header="AI 工具">
+                          <ScrollViewer VerticalScrollBarVisibility="Auto">
                             <StackPanel Margin="8">
                                 <TextBlock Text="操作"/>
                                 <ComboBox x:Name="AiChoice" DisplayMemberPath="Label" SelectionChanged="AiChanged"/>
@@ -135,14 +172,18 @@
                                           ToolTip="关闭后直接回填，接缝可能错位。"/>
                                 <CheckBox x:Name="AiFeather" Content="启用边缘羽化" IsChecked="True" Margin="0,6,0,0"
                                           ToolTip="关闭后直接回填选区，可能出现明显接缝。"/>
+                                <TextBlock Text="若生成区域与原图存在明显亮度或色彩差异，可使用传统工具 → 色彩调整中的匹配算法进行校正。"
+                                           TextWrapping="Wrap" Margin="0,8,0,0"/>
                                 <Button x:Name="AiModelsButton" Click="ModelsClick" Content="模型管理…" HorizontalAlignment="Left" Margin="0,8,0,0"/>
                             </StackPanel>
+                          </ScrollViewer>
                         </TabItem>
-                    </TabControl>
+                </TabControl>
+                <StackPanel Grid.Row="2">
                     <TextBlock x:Name="SelectionStatus" Foreground="#53647B" TextWrapping="Wrap" Margin="0,12,0,8"/>
                     <Button x:Name="ApplyButton" Content="应用编辑" Click="ApplyClick" Background="#BBD5FF" Margin="0"/>
                 </StackPanel>
-            </ScrollViewer>
+            </Grid>
         </Grid>
         <Border Grid.Row="3" Background="White" BorderBrush="#DAE1EA" BorderThickness="0,1,0,0" Padding="12,8">
             <StackPanel>

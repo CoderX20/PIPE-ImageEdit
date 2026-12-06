@@ -169,6 +169,7 @@ public partial class MainWindow
         var candidate = ImageSession.From(result);
         if (image?.Id != source.Id || image.Version != source.Version || candidate.Id != source.Id)
             throw new InvalidDataException("编辑结果对应的原图已切换。");
+        if (candidate.Version == source.Version) return;
 
         var nextHistory = historyVersions.Take(historyIndex + 1).Append(candidate.Version)
             .TakeLast(historyLimit + 1).ToList();

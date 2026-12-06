@@ -23,11 +23,6 @@ public partial class MainWindow : Window
     private const string ImageFilter =
         "图像文件|*.png;*.jpg;*.jpeg;*.tif;*.tiff;*.bigtiff;*.bmp;*.webp|所有文件|*.*";
     private sealed record Tool(string Id, string Label);
-    private static readonly Tool[] TraditionalTools =
-    [
-        new("sharpen", "边缘锐化"), new("contrast", "对比度"), new("color_balance", "色彩平衡"),
-        new("denoise", "降噪"), new("crop", "裁剪"), new("mosaic", "马赛克")
-    ];
     private static readonly Tool[] AiTools =
     [
         new("restore", "图像修复"), new("remove_watermark", "去除水印"),
@@ -69,9 +64,9 @@ public partial class MainWindow : Window
         tilesTimer.Tick += RenderTiles;
         Viewport.ViewChanged += ChangeViewport;
         Viewport.SelectionChanged += RefreshControls;
-        TraditionalChoice.ItemsSource = TraditionalTools;
+        UpdateToolTree();
         AiChoice.ItemsSource = AiTools;
-        TraditionalChoice.SelectedIndex = AiChoice.SelectedIndex = 0;
+        AiChoice.SelectedIndex = 0;
         initialized = true;
         Loaded += async (_, _) =>
         {
@@ -120,7 +115,7 @@ public partial class MainWindow : Window
         {
             pipe = null;
             await connection.DisposeAsync();
-            throw new InvalidDataException("ImageEdit-lite V1.1.2 需要 PIPE V0.3.1 或更新版本。");
+            throw new InvalidDataException("ImageEdit-lite V1.1.3 需要 PIPE V0.3.1 或更新版本。");
         }
         var commands = capabilities.Field("commands").Items().Select(item => item.GetString()).ToHashSet();
         modelEditingSupported = commands.Contains("model.config") && commands.Contains("model.update");
@@ -128,10 +123,8 @@ public partial class MainWindow : Window
         historyLimit = Math.Clamp(config.RootElement.Field("history").Integer("maxSteps", 15), 0, 15);
         var operations = capabilities.Field("operations").Items().Select(item => item.GetString()).ToHashSet();
         toolSpecs.Clear();
-        foreach (var tool in TraditionalTools.Where(t => operations.Contains(t.Id)))
+        foreach (var tool in ToolRegistry.Tools.Where(t => operations.Contains(t.Id)))
             toolSpecs[tool.Id] = await connection.RunAsync("edit.describe", new { operation = tool.Id });
-        TraditionalChoice.ItemsSource = TraditionalTools.Where(tool => toolSpecs.ContainsKey(tool.Id)).ToArray();
-        TraditionalChoice.SelectedIndex = 0;
         BuildToolParameters();
         await RestorePortableModelsAsync();
         await RefreshModelsAsync();

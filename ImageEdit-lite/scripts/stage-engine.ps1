@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)] [string] $Destination,
-    [string] $EngineDirectory = (Join-Path $PSScriptRoot '..\..\PIPE\dist\0.3.1\PIPE')
+    [string] $EngineDirectory = (Join-Path $PSScriptRoot '..\..\PIPE\dist\0.3.3\PIPE')
 )
 
 $ErrorActionPreference = 'Stop'

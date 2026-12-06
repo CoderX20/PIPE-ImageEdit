@@ -65,7 +65,8 @@ def prepare(version, store, region, options, backend):
     return box, source, mask, feather if enable_feather else 0, alignment, color_match
 
 
-def map_result(generated, source, mask, alignment, color_match, is_matte, *, whole_image=False):
+def map_result(generated, source, mask, alignment, color_match, is_matte, *, whole_image=False,
+               capture=None):
     shape_valid = (generated.shape in (mask.shape, (*mask.shape, 1)) if is_matte
                    else generated.shape == source.shape)
     if not shape_valid or not np.isfinite(generated).all():
@@ -74,14 +75,16 @@ def map_result(generated, source, mask, alignment, color_match, is_matte, *, who
         return generated.reshape(mask.shape)
     target = generated
     if alignment == "auto" and not whole_image:
-        target = align_context(source, target, mask)
+        target = align_context(source, target, mask, capture)
+    elif capture is not None:
+        capture(None)
     if color_match and not mask.all():
         offset = source[~mask].mean(axis=0) - target[~mask].mean(axis=0)
         target = np.clip(target + offset, 0, 1)
     return target
 
 
-def align_context(source, target, mask):
+def align_context(source, target, mask, capture=None):
     original = cv2.cvtColor(source, cv2.COLOR_RGB2GRAY)
     prediction = cv2.cvtColor(target, cv2.COLOR_RGB2GRAY)
     height, width = mask.shape
@@ -117,6 +120,8 @@ def align_context(source, target, mask):
 
     # Preserve the existing coordinates whenever local anchors already agree.
     if agrees(prediction):
+        if capture is not None:
+            capture(None)
         return target
     reason = "different_geometry" if patches else "insufficient_context"
     failure = EngineError("AI_ALIGNMENT_FAILED", "Generated result does not match local image geometry",
@@ -142,6 +147,8 @@ def align_context(source, target, mask):
     warped_gray = cv2.warpAffine(prediction, transform, (width, height), flags=flags)
     if not agrees(warped_gray):
         raise failure
+    if capture is not None:
+        capture(coverage)
     return cv2.warpAffine(target, transform, (width, height), flags=flags)
 
 

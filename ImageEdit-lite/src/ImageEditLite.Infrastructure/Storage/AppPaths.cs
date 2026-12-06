@@ -21,7 +21,7 @@ public sealed class AppPaths
         Root = repository is null ? basePath : Path.Combine(repository, "artifacts", "dev");
         Engine = Path.GetFullPath(engine ?? (repository is null
             ? Path.Combine(Root, "engine", "PIPE.exe")
-            : Path.Combine(repository, "..", "PIPE", "dist", "0.3", "PIPE", "PIPE.exe")));
+            : Path.Combine(repository, "..", "PIPE", "dist", "0.3.3", "PIPE", "PIPE.exe")));
     }
 
     private static string? FindDevelopmentRoot(string folder)

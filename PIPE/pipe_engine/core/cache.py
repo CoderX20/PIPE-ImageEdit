@@ -1,6 +1,7 @@
 """Recover and clean engine-owned cache directories using process leases."""
 
 from contextlib import closing, contextmanager
+from itertools import chain
 import json
 import os
 from pathlib import Path
@@ -224,7 +225,8 @@ class Cache:
                    if re.fullmatch(r"[a-f0-9]{64}", path.name) and path.name not in refs)
         eligible = reclaimed = 0
         failures = []
-        for path in allowed:
+        reference = (session.reference_path,) if session.reference_path.is_file() else ()
+        for path in chain(allowed, reference):
             try:
                 if reparse(path) or not path.is_file():
                     continue

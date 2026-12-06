@@ -1,5 +1,6 @@
 """Own image blocks, snapshots and display files for one open document."""
 
+from contextlib import suppress
 from dataclasses import asdict
 import json
 import os
@@ -11,6 +12,7 @@ from uuid import uuid4
 
 import numpy as np
 
+from pipe_engine.algorithms.color_matching import SCHEMAS as COLOR_MATCHING
 from pipe_engine.core import native_worker
 from pipe_engine.core.cache import size
 from pipe_engine.core.errors import EngineError, invalid
@@ -47,6 +49,8 @@ class Session:
         self.warming = None
         self.warm_task = None
         self.display_worker = None
+        self.color_reference = None
+        self.reference_path = self.root / "color-reference.npz"
 
     def remember(self):
         record = dict(source=str(self.source), savedPath=str(self.saved_path), tileSize=self.store.size,
@@ -150,8 +154,11 @@ class Session:
 
     def state(self, version=None):
         snapshot = self.snapshots.get(version)
-        return dict(self.snapshots.state(snapshot.id), sessionId=self.id, path=str(self.saved_path),
-                    image=io.public_info(snapshot.meta))
+        state = dict(self.snapshots.state(snapshot.id), sessionId=self.id, path=str(self.saved_path),
+                     image=io.public_info(snapshot.meta))
+        if self.color_reference and self.color_reference["version"] == snapshot.id and self.reference_path.is_file():
+            state.update(colorReferenceId=self.color_reference["id"], colorReferenceRegion=self.color_reference["region"])
+        return state
 
     def version(self, expected=None, require=False):
         if require or expected is not None:
@@ -163,6 +170,10 @@ class Session:
         self.pause_warm()
         self.snapshots.retain(selected.id, keep)
         retained = {selected.id, *keep}
+        if self.color_reference and self.color_reference["version"] not in retained:
+            with suppress(OSError):
+                self.reference_path.unlink(missing_ok=True)
+            self.color_reference = None
         for path in self.pyramid.root.glob("preview-*-*-*.png"):
             identifier = path.name.split("-")[1]
             if identifier.isdecimal() and int(identifier) not in retained:
@@ -177,14 +188,23 @@ class Session:
         source = self.version(expected, require)
         region = parse_region(params.get("region"), source.meta["width"], source.meta["height"])
         operation = params.get("operation")
+        parameters = params.get("parameters", {})
+        reference = None
+        if isinstance(parameters, dict) and parameters.get("referenceMode") in (None, "ai_context"):
+            record = self.color_reference
+            if (record and record["version"] == source.id and record["region"] == region.payload()
+                    and record["id"] == parameters.get("referenceId") and self.reference_path.is_file()):
+                reference = str(self.reference_path)
         self.pause_warm()
         task.phase("processing", "Editing image")
         task.progress(None, "Waiting for image worker")
         try:
             result = self.native(task, "edit", tool=operation, version=asdict(source),
-                                 region=region.payload(), parameters=params.get("parameters", {}))
+                                 region=region.payload(), parameters=parameters, reference=reference)
             task.phase("committing", "Committing image version")
             with task.commit(require):
+                if isinstance(operation, str) and operation in COLOR_MATCHING and result["blocks"] == source.blocks:
+                    return self.state(source.id)
                 version = self.snapshots.add(result["meta"], result["blocks"], operation)
         finally:
             self.snapshots.collect(self.snapshots.references())
@@ -207,13 +227,23 @@ class Session:
         try:
             with tempfile.TemporaryDirectory(prefix="compose-", dir=self.root) as name:
                 payload = Path(name) / "payload.npz"
+                samples = Path(name) / "reference.npz"
                 np.savez(payload, generated=generated, source=pixels, mask=mask)
                 result = self.native(task, "composite", version=asdict(source), region=region.payload(),
                                      box=box, payload=str(payload), alignment=alignment,
-                                     color_match=color_match, matte=matte, feather=feather)
+                                     color_match=color_match, matte=matte, feather=feather,
+                                     reference_output=str(samples) if require else None)
                 task.phase("committing", "Committing AI edit")
                 with task.commit(require):
                     version = self.snapshots.add(result["meta"], result["blocks"], f"ai.{operation}")
+                    if samples.is_file():
+                        try:
+                            samples.replace(self.reference_path)
+                        except OSError:
+                            pass
+                        else:
+                            self.color_reference = dict(id=uuid4().hex, version=version, source=source.id,
+                                                        region=region.payload(), box=box)
         finally:
             self.snapshots.collect(self.snapshots.references())
         return dict(self.state(version), invalidatedRegion={"type": "full"} if result["meta"]["channels"] != source.meta["channels"]

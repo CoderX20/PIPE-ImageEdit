@@ -91,6 +91,32 @@ pipe edit run --operation sharpen --input "D:/work/扫描.png" --output "D:/work
 pipe edit run --request "D:/work/edit.json" --output-format jsonl
 ```
 
+Windows 客户端将四个匹配算子归在「色彩调整」下，基础 RGB 增益仍使用 `color_balance`。
+
+| 匹配算子 | 参数与默认值 |
+| --- | --- |
+| `color_lab_match` | `lStrength`、`aStrength`、`bStrength` 各 1，`maxGain=2`。 |
+| `color_statistics_match` | `meanStrength=1`、`stdStrength=0.8`、`channelMode=rgb`、`maxGain=2`。 |
+| `color_robust_linear` | 仅 AI 上下文。`outlierSigma=2.5`、`maxIterations=50`、`maxGain=2`、`channelMode=rgb`。 |
+| `color_histogram_match` | `bins=256`（64、128、256 或 512），`channelMode=l`、`matchStrength=1`。 |
+
+公共 `strength` 为 0–1，默认 1；`featherPixels` 为 0–128 原图像素，默认 8。外围模式 `surroundings` 的 `referencePadding` 为 1–512 原图像素，默认 32。可用 `edit describe` 查看完整参数约束。匹配支持无符号 8/16 位灰度和 RGB（含 Alpha），保持通道与位深，无损回填只写选区内的有效颜色像素。缺少样本时可缩小选区、增大参考距离或改用基础色彩调整。
+
+例如将以下内容保存为 `D:/work/edit.json`，用上面的 JSONL 命令运行。
+
+```json
+{
+  "input": "D:/work/edited.tif",
+  "output": "D:/work/corrected.tif",
+  "operation": "color_lab_match",
+  "region": {"type": "rectangle", "x": 24, "y": 16, "width": 96, "height": 64},
+  "parameters": {"referenceMode": "surroundings", "referencePadding": 32, "strength": 0.8, "featherPixels": 8},
+  "timeoutMs": 30000
+}
+```
+
+JSONL 常驻服务可使用 `referenceMode=ai_context`。从同一会话的 AI 结果取 `colorReferenceId`，作为传统请求的 `parameters.referenceId`，同时指定对应的 `sessionId`、`baseVersion` 和选区。AI 模式省略 `referencePadding`。文件 CLI 支持外围参考。内置匹配只在用户发起传统编辑时执行。
+
 `edit.json` 可直接照下例填写，矩形必须落在图像范围内。
 
 ```json

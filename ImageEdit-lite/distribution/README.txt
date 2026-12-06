@@ -1,7 +1,7 @@
-ImageEdit-lite V1.1.2 · Windows x64
+ImageEdit-lite V1.1.3 · Windows x64
 
 将整个 ZIP 解压到可写的本地目录，然后运行 ImageEdit-lite.exe。
-软件自带 .NET Desktop Runtime、PIPE V0.3.1 和本地推理后端。
+软件自带 .NET Desktop Runtime、PIPE V0.3.3 和本地推理后端。
 灰度扫描件可直接进行 AI 编辑。工具区会提示所选操作的输出格式。
 传统和 AI 工具都可离线使用。发行包自带 FLUX.2 Klein 4B、文本编码器和 VAE。
 在“设置 → 模型管理”可逐个添加、编辑或注销本地模型，注销只移除注册配置。
